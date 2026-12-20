@@ -42,6 +42,13 @@ set(USE_MBED_TLS ON CACHE BOOL "" FORCE)
 set(USE_OPEN_SSL OFF CACHE BOOL "" FORCE)
 set(USE_ZLIB OFF CACHE BOOL "" FORCE)
 set(IXWEBSOCKET_INSTALL OFF CACHE BOOL "" FORCE)
+list(PREPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+set(MBEDTLS_FOUND TRUE)
+set(MBEDTLS_INCLUDE_DIRS "${mbedtls_SOURCE_DIR}/include")
+set(MBEDTLS_LIBRARY mbedtls)
+set(MBEDX509_LIBRARY mbedx509)
+set(MBEDCRYPTO_LIBRARY mbedcrypto)
+set(MBEDTLS_LIBRARIES mbedtls mbedx509 mbedcrypto)
 FetchContent_Declare(
     ixwebsocket
     GIT_REPOSITORY https://github.com/machinezone/IXWebSocket.git
