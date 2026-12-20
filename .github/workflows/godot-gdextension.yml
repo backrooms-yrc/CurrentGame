@@ -77,7 +77,7 @@ jobs:
       - name: Build Windows x86_64 release
         shell: pwsh
         run: |
-          cmake -S sdk/godot -B build-win -A x64 -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCG_BUILD_GDEXTENSION=ON
+          cmake -S sdk/godot -B build-win -A x64 "-DCMAKE_POLICY_VERSION_MINIMUM=3.5" -DCG_BUILD_GDEXTENSION=ON
           cmake --build build-win --config Release --parallel
           New-Item -ItemType Directory -Force -Path out/addons/currentgame/bin/windows | Out-Null
           Copy-Item build-win/Release/currentgame.dll out/addons/currentgame/bin/windows/currentgame.windows.release.x86_64.dll
