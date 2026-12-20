@@ -1,0 +1,338 @@
+openapi: 3.1.0
+info:
+  title: CurrentGame Platform API
+  version: 1.0.0
+  description: |
+    Lightweight Steam-like game platform backend providing authentication, JWT (2h) + refresh rotation,
+    HMAC-SHA256 replay protection, game entitlements, bans, anti-cheat validation RPC, and Photon integration.
+servers:
+  - url: https://game.20110208.xyz
+    description: Production / Test Public Endpoint (configure DNS + TLS via Baota)
+  - url: http://127.0.0.1:3080
+    description: Local Instance
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    InternalKey:
+      type: apiKey
+      in: header
+      name: X-CG-Internal-Key
+    AdminKey:
+      type: apiKey
+      in: header
+      name: X-CG-Admin-Key
+  parameters:
+    GameIdHeader:
+      name: X-CG-Game-Id
+      in: header
+      required: true
+      schema: { type: string }
+    TimestampHeader:
+      name: X-CG-Timestamp
+      in: header
+      required: true
+      schema: { type: string }
+      description: Unix seconds (allowed skew ±300s)
+    NonceHeader:
+      name: X-CG-Nonce
+      in: header
+      required: true
+      schema: { type: string }
+      description: Unique random nonce (8-128 chars, 10m replay window)
+    SignatureHeader:
+      name: X-CG-Signature
+      in: header
+      required: true
+      schema: { type: string }
+      description: "Hex HMAC-SHA256(app_secret, METHOD\\nPATH_QUERY\\nTS\\nNONCE\\nSHA256_HEX(BODY))"
+  schemas:
+    Envelope:
+      type: object
+      properties:
+        code: { type: integer, example: 0 }
+        msg: { type: string, example: ok }
+        data: {}
+paths:
+  /healthz:
+    get:
+      summary: Health check
+      responses:
+        '200': { description: Healthy }
+  /v1/meta/time:
+    get:
+      summary: Server clock for HMAC timestamp calibration
+      responses:
+        '200': { description: Unix timestamp }
+  /v1/auth/register:
+    post:
+      summary: Register account with username and password (Argon2id)
+      parameters:
+        - $ref: '#/components/parameters/GameIdHeader'
+        - $ref: '#/components/parameters/TimestampHeader'
+        - $ref: '#/components/parameters/NonceHeader'
+        - $ref: '#/components/parameters/SignatureHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [game_id, username, password]
+              properties:
+                game_id: { type: string }
+                username: { type: string }
+                password: { type: string }
+                nickname: { type: string }
+                device_id: { type: string }
+      responses:
+        '201': { description: Token pair issued }
+        '409': { description: Username already exists }
+  /v1/auth/login/password:
+    post:
+      summary: Login with username and password
+      parameters:
+        - $ref: '#/components/parameters/GameIdHeader'
+        - $ref: '#/components/parameters/TimestampHeader'
+        - $ref: '#/components/parameters/NonceHeader'
+        - $ref: '#/components/parameters/SignatureHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [game_id, username, password]
+              properties:
+                game_id: { type: string }
+                username: { type: string }
+                password: { type: string }
+                device_id: { type: string }
+      responses:
+        '200': { description: Token pair issued }
+        '401': { description: Invalid credentials or HMAC error }
+  /v1/auth/login/guest:
+    post:
+      summary: Login or auto-register via guest device ID
+      parameters:
+        - $ref: '#/components/parameters/GameIdHeader'
+        - $ref: '#/components/parameters/TimestampHeader'
+        - $ref: '#/components/parameters/NonceHeader'
+        - $ref: '#/components/parameters/SignatureHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [game_id, device_id]
+              properties:
+                game_id: { type: string }
+                device_id: { type: string }
+                platform: { type: string }
+                nickname: { type: string }
+      responses:
+        '200': { description: Token pair issued }
+  /v1/auth/login/oauth:
+    post:
+      summary: Login via external OAuth provider (e.g. currentstation)
+      parameters:
+        - $ref: '#/components/parameters/GameIdHeader'
+        - $ref: '#/components/parameters/TimestampHeader'
+        - $ref: '#/components/parameters/NonceHeader'
+        - $ref: '#/components/parameters/SignatureHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [game_id, provider, token]
+              properties:
+                game_id: { type: string }
+                provider: { type: string, example: currentstation }
+                token: { type: string }
+                device_id: { type: string }
+      responses:
+        '200': { description: Token pair issued }
+  /v1/auth/token/refresh:
+    post:
+      summary: Rotate RefreshToken and issue new AccessToken (2h)
+      parameters:
+        - $ref: '#/components/parameters/GameIdHeader'
+        - $ref: '#/components/parameters/TimestampHeader'
+        - $ref: '#/components/parameters/NonceHeader'
+        - $ref: '#/components/parameters/SignatureHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token]
+              properties:
+                refresh_token: { type: string }
+                device_id: { type: string }
+      responses:
+        '200': { description: New token pair issued }
+        '401': { description: Token invalid, expired, or reused (family revoked) }
+  /v1/auth/token/revoke:
+    post:
+      summary: Revoke RefreshToken and/or AccessToken immediately
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                refresh_token: { type: string }
+                access_token: { type: string }
+      responses:
+        '200': { description: Revoked }
+  /v1/player/profile:
+    get:
+      summary: Get current player profile
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Player profile }
+    patch:
+      summary: Update player profile
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/GameIdHeader'
+        - $ref: '#/components/parameters/TimestampHeader'
+        - $ref: '#/components/parameters/NonceHeader'
+        - $ref: '#/components/parameters/SignatureHeader'
+      responses:
+        '200': { description: Updated profile }
+  /v1/player/entitlement:
+    get:
+      summary: Query game ownership entitlement
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - name: game_id
+          in: query
+          schema: { type: string }
+      responses:
+        '200': { description: Entitlement status }
+  /v1/multiplayer/config:
+    get:
+      summary: Fetch multiplayer routing config (supports version/channel/deterministic rollout)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - name: game_id
+          in: query
+          schema: { type: string }
+        - name: version
+          in: query
+          schema: { type: string }
+        - name: channel
+          in: query
+          schema: { type: string }
+      responses:
+        '200': { description: Self-hosted & Photon configuration }
+  /v1/photon/custom-auth:
+    get:
+      summary: Photon Cloud Custom Authentication callback (GET)
+      parameters:
+        - name: token
+          in: query
+          required: true
+          schema: { type: string }
+        - name: game_id
+          in: query
+          schema: { type: string }
+      responses:
+        '200': { description: Photon ResultCode payload (1=ok, 2=failed, 3=bad params) }
+    post:
+      summary: Photon Cloud Custom Authentication callback (POST)
+      responses:
+        '200': { description: Photon ResultCode payload }
+  /v1/photon/webhook/{event}:
+    post:
+      summary: Photon Cloud Webhook receiver
+      parameters:
+        - name: event
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [path-create, path-join, path-leave, path-close, path-game-properties]
+      responses:
+        '200': { description: Webhook acknowledged }
+  /v1/rpc/validate:
+    post:
+      summary: Server-side anti-cheat validation RPC (damage_check, currency_deduct, match_report)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/GameIdHeader'
+        - $ref: '#/components/parameters/TimestampHeader'
+        - $ref: '#/components/parameters/NonceHeader'
+        - $ref: '#/components/parameters/SignatureHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, payload]
+              properties:
+                action: { type: string, example: damage_check }
+                payload: { type: object }
+      responses:
+        '200': { description: Validation result }
+  /v1/internal/tokens/introspect:
+    post:
+      summary: Internal token introspection used by multiplayer servers
+      security: [{ InternalKey: [] }]
+      responses:
+        '200': { description: Introspection result }
+  /v1/admin/games:
+    get:
+      summary: List games
+      security: [{ AdminKey: [] }]
+      responses: { '200': { description: Games } }
+    post:
+      summary: Create or update game and app_secret
+      security: [{ AdminKey: [] }]
+      responses: { '200': { description: Saved game } }
+  /v1/admin/entitlements:
+    post:
+      summary: Grant or revoke player game entitlement
+      security: [{ AdminKey: [] }]
+      responses: { '200': { description: Saved entitlement } }
+  /v1/admin/bans:
+    get:
+      summary: List bans
+      security: [{ AdminKey: [] }]
+      responses: { '200': { description: Bans } }
+    post:
+      summary: Create ban and immediately force-kick online session
+      security: [{ AdminKey: [] }]
+      responses: { '201': { description: Ban created } }
+  /v1/admin/bans/{id}:
+    delete:
+      summary: Revoke ban
+      security: [{ AdminKey: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses: { '200': { description: Revoked } }
+  /v1/admin/photon-configs:
+    get:
+      summary: List Photon rollout configs
+      security: [{ AdminKey: [] }]
+      responses: { '200': { description: Configs } }
+    post:
+      summary: Create or update Photon rollout config
+      security: [{ AdminKey: [] }]
+      responses: { '200': { description: Saved config } }
+  /v1/admin/stats:
+    get:
+      summary: Platform summary metrics
+      security: [{ AdminKey: [] }]
+      responses: { '200': { description: Stats } }

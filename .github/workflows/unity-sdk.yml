@@ -1,0 +1,78 @@
+name: Unity SDK CI
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'sdk/unity/**'
+      - 'tools/pack_unitypackage.py'
+      - 'server/**'
+      - '.github/workflows/unity-sdk.yml'
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-test-pack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Build & start live Go test server
+        run: |
+          cd server
+          go mod tidy
+          CGO_ENABLED=0 go build -o /tmp/cg-server ./cmd/cg-server
+          CG_HTTP_ADDR=127.0.0.1:3080 \
+          CG_DB_PATH=/tmp/cg-unity-test.db \
+          CG_SEED_DEMO_GAME=demo_game \
+          CG_SEED_DEMO_SECRET=ci_unity_secret_123 \
+          CG_JWT_SECRET=ci_jwt_secret_0123456789abcdef0123456789abcdef \
+          CG_INTERNAL_KEY=ci_internal_key \
+          CG_ADMIN_KEY=ci_admin_key \
+          /tmp/cg-server > /tmp/cg-server.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:3080/healthz >/dev/null; then break; fi
+            sleep 0.5
+          done
+          curl -sf http://127.0.0.1:3080/healthz
+
+      - name: Build Unity SDK (.NET Standard 2.1)
+        run: dotnet build sdk/unity/CurrentGame.Sdk/CurrentGame.Sdk.csproj -c Release
+
+      - name: Run xUnit tests (including live Go server integration)
+        env:
+          CG_TEST_SERVER_URL: http://127.0.0.1:3080
+          CG_TEST_GAME_ID: demo_game
+          CG_TEST_APP_SECRET: ci_unity_secret_123
+        run: dotnet test sdk/unity/CurrentGame.Sdk.Tests/CurrentGame.Sdk.Tests.csproj -c Release --logger "console;verbosity=normal"
+
+      - name: Package .unitypackage and SDK zip
+        run: |
+          mkdir -p dist/unity-sdk
+          cp sdk/unity/CurrentGame.Sdk/bin/Release/netstandard2.1/CurrentGame.Sdk.dll dist/unity-sdk/
+          cp sdk/unity/CurrentGame.Sdk/bin/Release/netstandard2.1/CurrentGame.Sdk.xml dist/unity-sdk/
+          cp -r sdk/unity/UnityPackage/Runtime dist/unity-sdk/
+          python3 tools/pack_unitypackage.py \
+            --dll sdk/unity/CurrentGame.Sdk/bin/Release/netstandard2.1/CurrentGame.Sdk.dll \
+            --runtime-dir sdk/unity/UnityPackage/Runtime \
+            --out dist/CurrentGame-Unity-SDK.unitypackage \
+            --verify
+          cd dist && zip -r CurrentGame-Unity-SDK.zip unity-sdk CurrentGame-Unity-SDK.unitypackage
+          ls -lh CurrentGame-Unity-SDK.unitypackage CurrentGame-Unity-SDK.zip
+
+      - name: Upload Unity SDK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CurrentGame-Unity-SDK
+          path: |
+            dist/CurrentGame-Unity-SDK.unitypackage
+            dist/CurrentGame-Unity-SDK.zip

@@ -1,0 +1,4 @@
+<linker>
+  <assembly fullname="CurrentGame.Sdk" preserve="all" />
+  <assembly fullname="CurrentGame.Unity" preserve="all" />
+</linker>

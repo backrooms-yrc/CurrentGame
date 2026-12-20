@@ -1,0 +1,16 @@
+[configuration]
+entry_symbol = "currentgame_library_init"
+compatibility_minimum = "4.3"
+reloadable = true
+
+[libraries]
+macos.debug = "res://addons/currentgame/bin/macos/libcurrentgame.macos.debug.dylib"
+macos.release = "res://addons/currentgame/bin/macos/libcurrentgame.macos.release.dylib"
+windows.debug.x86_64 = "res://addons/currentgame/bin/windows/currentgame.windows.debug.x86_64.dll"
+windows.release.x86_64 = "res://addons/currentgame/bin/windows/currentgame.windows.release.x86_64.dll"
+linux.debug.x86_64 = "res://addons/currentgame/bin/linux/libcurrentgame.linux.debug.x86_64.so"
+linux.release.x86_64 = "res://addons/currentgame/bin/linux/libcurrentgame.linux.release.x86_64.so"
+android.debug.arm64 = "res://addons/currentgame/bin/android/libcurrentgame.android.debug.arm64.so"
+android.release.arm64 = "res://addons/currentgame/bin/android/libcurrentgame.android.release.arm64.so"
+android.debug.x86_64 = "res://addons/currentgame/bin/android/libcurrentgame.android.debug.x86_64.so"
+android.release.x86_64 = "res://addons/currentgame/bin/android/libcurrentgame.android.release.x86_64.so"

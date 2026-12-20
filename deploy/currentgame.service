@@ -1,0 +1,21 @@
+[Unit]
+Description=CurrentGame Platform & Multiplayer Server
+Documentation=https://github.com/backrooms-yrc/CurrentGame
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+Group=root
+WorkingDirectory=/opt/currentgame
+EnvironmentFile=/etc/currentgame/currentgame.env
+ExecStart=/opt/currentgame/bin/cg-server
+Restart=always
+RestartSec=3
+MemoryMax=180M
+LimitNOFILE=65536
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,16 @@
+{
+  "name": "CurrentGame.Unity",
+  "rootNamespace": "CurrentGame.Unity",
+  "references": [],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "CurrentGame.Sdk.dll"
+  ],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

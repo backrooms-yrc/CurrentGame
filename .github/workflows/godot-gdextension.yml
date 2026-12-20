@@ -1,0 +1,130 @@
+name: Godot GDExtension CI
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'sdk/godot/**'
+      - '.github/workflows/godot-gdextension.yml'
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  core-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure & run pure C++ cg_core tests
+        run: |
+          cmake -S sdk/godot -B build-tests -DCMAKE_BUILD_TYPE=Release -DCG_BUILD_GDEXTENSION=OFF -DCG_BUILD_TESTS=ON
+          cmake --build build-tests -j$(nproc)
+          ctest --test-dir build-tests --output-on-failure
+
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Linux x86_64 release
+        run: |
+          cmake -S sdk/godot -B build-linux -DCMAKE_BUILD_TYPE=Release -DCG_BUILD_GDEXTENSION=ON
+          cmake --build build-linux -j$(nproc)
+          mkdir -p out/addons/currentgame/bin/linux
+          cp build-linux/libcurrentgame.so out/addons/currentgame/bin/linux/libcurrentgame.linux.release.x86_64.so
+          cp out/addons/currentgame/bin/linux/libcurrentgame.linux.release.x86_64.so out/addons/currentgame/bin/linux/libcurrentgame.linux.debug.x86_64.so
+          nm -D out/addons/currentgame/bin/linux/libcurrentgame.linux.release.x86_64.so | grep currentgame_library_init
+      - uses: actions/upload-artifact@v4
+        with:
+          name: godot-linux-x86_64
+          path: out/addons/currentgame/bin/linux
+
+  build-android:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        abi: [arm64-v8a, x86_64]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Android NDK
+        uses: nttld/setup-ndk@v1
+        id: ndk
+        with:
+          ndk-version: r26d
+      - name: Build Android ${{ matrix.abi }}
+        run: |
+          OUT_ARCH="arm64"
+          if [ "${{ matrix.abi }}" = "x86_64" ]; then OUT_ARCH="x86_64"; fi
+          cmake -S sdk/godot -B build-android-${{ matrix.abi }} \
+            -DCMAKE_TOOLCHAIN_FILE=${{ steps.ndk.outputs.ndk-path }}/build/cmake/android.toolchain.cmake \
+            -DANDROID_ABI=${{ matrix.abi }} \
+            -DANDROID_PLATFORM=android-24 \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCG_BUILD_GDEXTENSION=ON
+          cmake --build build-android-${{ matrix.abi }} -j$(nproc)
+          mkdir -p out/addons/currentgame/bin/android
+          cp build-android-${{ matrix.abi }}/libcurrentgame.so out/addons/currentgame/bin/android/libcurrentgame.android.release.${OUT_ARCH}.so
+          cp out/addons/currentgame/bin/android/libcurrentgame.android.release.${OUT_ARCH}.so out/addons/currentgame/bin/android/libcurrentgame.android.debug.${OUT_ARCH}.so
+      - uses: actions/upload-artifact@v4
+        with:
+          name: godot-android-${{ matrix.abi }}
+          path: out/addons/currentgame/bin/android
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Windows x86_64 release
+        shell: pwsh
+        run: |
+          cmake -S sdk/godot -B build-win -A x64 -DCG_BUILD_GDEXTENSION=ON
+          cmake --build build-win --config Release --parallel
+          New-Item -ItemType Directory -Force -Path out/addons/currentgame/bin/windows | Out-Null
+          Copy-Item build-win/Release/currentgame.dll out/addons/currentgame/bin/windows/currentgame.windows.release.x86_64.dll
+          Copy-Item build-win/Release/currentgame.dll out/addons/currentgame/bin/windows/currentgame.windows.debug.x86_64.dll
+      - uses: actions/upload-artifact@v4
+        with:
+          name: godot-windows-x86_64
+          path: out/addons/currentgame/bin/windows
+
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build macOS universal (arm64;x86_64)
+        run: |
+          cmake -S sdk/godot -B build-mac \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
+            -DCG_BUILD_GDEXTENSION=ON
+          cmake --build build-mac -j$(sysctl -n hw.ncpu)
+          mkdir -p out/addons/currentgame/bin/macos
+          cp build-mac/libcurrentgame.dylib out/addons/currentgame/bin/macos/libcurrentgame.macos.release.dylib
+          cp out/addons/currentgame/bin/macos/libcurrentgame.macos.release.dylib out/addons/currentgame/bin/macos/libcurrentgame.macos.debug.dylib
+      - uses: actions/upload-artifact@v4
+        with:
+          name: godot-macos-universal
+          path: out/addons/currentgame/bin/macos
+
+  package-addons:
+    needs: [core-tests, build-linux, build-android, build-windows, build-macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Assemble Godot addons archive
+        run: |
+          mkdir -p pkg/addons/currentgame/bin/{linux,android,windows,macos}
+          cp sdk/godot/addons/currentgame/currentgame.gdextension pkg/addons/currentgame/
+          cp artifacts/godot-linux-x86_64/* pkg/addons/currentgame/bin/linux/
+          cp artifacts/godot-android-arm64-v8a/* pkg/addons/currentgame/bin/android/
+          cp artifacts/godot-android-x86_64/* pkg/addons/currentgame/bin/android/
+          cp artifacts/godot-windows-x86_64/* pkg/addons/currentgame/bin/windows/
+          cp artifacts/godot-macos-universal/* pkg/addons/currentgame/bin/macos/
+          cd pkg && zip -r ../CurrentGame-Godot-GDExtension-addons.zip addons
+          ls -lh ../CurrentGame-Godot-GDExtension-addons.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CurrentGame-Godot-GDExtension-addons
+          path: CurrentGame-Godot-GDExtension-addons.zip
