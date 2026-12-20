@@ -112,16 +112,25 @@ func (ws *WSServer) handleWS(w http.ResponseWriter, r *http.Request) {
 
 	// Dedicated writer goroutine ensures serialized writes and bounded backpressure.
 	done := make(chan struct{})
+	quitCh := make(chan struct{})
 	go func() {
 		defer close(done)
 		for {
 			select {
 			case data := <-sess.sendCh:
+				if data == nil {
+					_ = conn.SetWriteDeadline(time.Now().Add(2 * time.Second))
+					_ = conn.WriteMessage(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseNormalClosure, "kicked"))
+					sess.Close()
+					return
+				}
 				_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
 				if err := conn.WriteMessage(websocket.TextMessage, data); err != nil {
 					sess.Close()
 					return
 				}
+			case <-quitCh:
+				return
 			case <-r.Context().Done():
 				return
 			}
@@ -146,6 +155,7 @@ func (ws *WSServer) handleWS(w http.ResponseWriter, r *http.Request) {
 		}
 		ws.hub.HandleEnvelope(r.Context(), sess, env)
 	}
+	close(quitCh)
 	sess.Close()
 	<-done
 }

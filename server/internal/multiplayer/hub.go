@@ -47,6 +47,16 @@ func (s *Session) Close() {
 	})
 }
 
+// GracefulClose enqueues a nil sentinel so the writer goroutine flushes queued
+// frames (e.g. OP_FORCE_KICK) before closing the underlying socket.
+func (s *Session) GracefulClose() {
+	select {
+	case s.sendCh <- nil:
+	default:
+		s.Close()
+	}
+}
+
 // Hub coordinates sessions, rooms, matchmaking, relaying, and force kicks.
 type Hub struct {
 	cfg      *config.Config
@@ -97,7 +107,7 @@ func (h *Hub) RegisterSession(s *Session) (allowed bool) {
 		h.sendEnv(old, OpForceKick, 0, ErrCodeDuplicateLogin, "logged in from another location", map[string]string{
 			"reason": "duplicate_login",
 		})
-		old.Close()
+		old.GracefulClose()
 	}
 	return true
 }
@@ -134,7 +144,7 @@ func (h *Hub) ForceKickByUID(uid, gameID, reason string) int {
 	h.sendEnv(s, OpForceKick, 0, ErrCodeBanned, reason, map[string]string{
 		"reason": reason,
 	})
-	s.Close()
+	s.GracefulClose()
 	return 1
 }
 

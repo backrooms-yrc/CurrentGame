@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Configure & run pure C++ cg_core tests
         run: |
-          cmake -S sdk/godot -B build-tests -DCMAKE_BUILD_TYPE=Release -DCG_BUILD_GDEXTENSION=OFF -DCG_BUILD_TESTS=ON
+          cmake -S sdk/godot -B build-tests -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_BUILD_TYPE=Release -DCG_BUILD_GDEXTENSION=OFF -DCG_BUILD_TESTS=ON
           cmake --build build-tests -j$(nproc)
           ctest --test-dir build-tests --output-on-failure
 
@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build Linux x86_64 release
         run: |
-          cmake -S sdk/godot -B build-linux -DCMAKE_BUILD_TYPE=Release -DCG_BUILD_GDEXTENSION=ON
+          cmake -S sdk/godot -B build-linux -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_BUILD_TYPE=Release -DCG_BUILD_GDEXTENSION=ON
           cmake --build build-linux -j$(nproc)
           mkdir -p out/addons/currentgame/bin/linux
           cp build-linux/libcurrentgame.so out/addons/currentgame/bin/linux/libcurrentgame.linux.release.x86_64.so
@@ -55,6 +55,7 @@ jobs:
           OUT_ARCH="arm64"
           if [ "${{ matrix.abi }}" = "x86_64" ]; then OUT_ARCH="x86_64"; fi
           cmake -S sdk/godot -B build-android-${{ matrix.abi }} \
+            -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
             -DCMAKE_TOOLCHAIN_FILE=${{ steps.ndk.outputs.ndk-path }}/build/cmake/android.toolchain.cmake \
             -DANDROID_ABI=${{ matrix.abi }} \
             -DANDROID_PLATFORM=android-24 \
@@ -76,7 +77,7 @@ jobs:
       - name: Build Windows x86_64 release
         shell: pwsh
         run: |
-          cmake -S sdk/godot -B build-win -A x64 -DCG_BUILD_GDEXTENSION=ON
+          cmake -S sdk/godot -B build-win -A x64 -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCG_BUILD_GDEXTENSION=ON
           cmake --build build-win --config Release --parallel
           New-Item -ItemType Directory -Force -Path out/addons/currentgame/bin/windows | Out-Null
           Copy-Item build-win/Release/currentgame.dll out/addons/currentgame/bin/windows/currentgame.windows.release.x86_64.dll
@@ -93,6 +94,7 @@ jobs:
       - name: Build macOS universal (arm64;x86_64)
         run: |
           cmake -S sdk/godot -B build-mac \
+            -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
             -DCG_BUILD_GDEXTENSION=ON
