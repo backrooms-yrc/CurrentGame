@@ -123,8 +123,8 @@ void CurrentGameProvider::on_message(const ix::WebSocketMessagePtr& msg) {
         {
             std::lock_guard<std::mutex> lock(mu_);
             auth_payload = {
-                {"token", session_.value("access_token", "")},
-                {"game_id", session_.value("game_id", "")}
+                {"token", session_.is_object() ? session_.value("access_token", "") : ""},
+                {"game_id", session_.is_object() ? session_.value("game_id", "") : ""}
             };
         }
         send_envelope(OP_AUTH, auth_payload);

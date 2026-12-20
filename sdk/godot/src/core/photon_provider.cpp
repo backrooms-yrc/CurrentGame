@@ -60,10 +60,11 @@ void PhotonProvider::list_rooms(const std::string& /*mode*/, int /*limit*/) {
 void PhotonProvider::create_room(const nlohmann::json& options) {
     std::lock_guard<std::mutex> lock(mu_);
     std::string room_id = "photon_sim_" + generate_nonce(4);
-    std::string uid = session_.value("uid", "sim");
+    std::string uid = session_.is_object() ? session_.value("uid", "sim") : "sim";
+    std::string game_id = session_.is_object() ? session_.value("game_id", "") : "";
     nlohmann::json room = {
         {"room_id", room_id},
-        {"game_id", session_.value("game_id", "")},
+        {"game_id", game_id},
         {"name", options.value("name", "Photon Room")},
         {"mode", options.value("mode", "default")},
         {"host_uid", uid},
@@ -104,8 +105,9 @@ void PhotonProvider::leave_room() {
 
 void PhotonProvider::set_ready(bool ready) {
     std::lock_guard<std::mutex> lock(mu_);
+    std::string uid = session_.is_object() ? session_.value("uid", "sim") : "sim";
     queue_.push({"player_ready_changed", 0, "ready_changed", {
-        {"uid", session_.value("uid", "sim")},
+        {"uid", uid},
         {"ready", ready}
     }});
 }
@@ -126,8 +128,9 @@ void PhotonProvider::transfer_host(const std::string& target_uid) {
 
 void PhotonProvider::send_relay(const nlohmann::json& body, const std::string& /*target*/, const std::string& channel) {
     std::lock_guard<std::mutex> lock(mu_);
+    std::string uid = session_.is_object() ? session_.value("uid", "sim") : "sim";
     queue_.push({"relay_data_received", 0, "", {
-        {"from_uid", session_.value("uid", "sim")},
+        {"from_uid", uid},
         {"channel", channel},
         {"body", body}
     }});

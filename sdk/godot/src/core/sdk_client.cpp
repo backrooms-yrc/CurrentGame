@@ -73,7 +73,7 @@ void SdkClient::login_oauth(const std::string& provider, const std::string& toke
 
 void SdkClient::refresh_token() {
     std::string rft;
-    { std::lock_guard<std::mutex> lock(mu_); rft = session_.value("refresh_token", ""); }
+    { std::lock_guard<std::mutex> lock(mu_); rft = session_.is_object() ? session_.value("refresh_token", "") : ""; }
     http_.request_async("POST", "/v1/auth/token/refresh", {
         {"refresh_token", rft}
     }, false, true, [this](HttpResult r) { handle_auth_result(r); });
