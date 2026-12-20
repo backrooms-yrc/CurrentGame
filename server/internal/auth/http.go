@@ -257,12 +257,7 @@ func (h *Handler) handleGetProfile(w http.ResponseWriter, r *http.Request, info 
 	WriteJSON(w, http.StatusOK, CodeOK, "ok", u)
 }
 
-func (h *Handler) handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
-	info := h.svc.IntrospectToken(r.Context(), BearerToken(r), "", ClientIP(r))
-	if !info.Active {
-		WriteJSON(w, http.StatusUnauthorized, CodeUnauthorized, info.Reason, nil)
-		return
-	}
+func (h *Handler) handleUpdateProfile(w http.ResponseWriter, r *http.Request, info *IntrospectResult) {
 	var req struct {
 		Nickname     *string `json:"nickname"`
 		AvatarURL    *string `json:"avatar_url"`
@@ -310,12 +305,7 @@ func (h *Handler) handleGetEntitlement(w http.ResponseWriter, r *http.Request, i
 	})
 }
 
-func (h *Handler) handleValidateRPC(w http.ResponseWriter, r *http.Request) {
-	info := h.svc.IntrospectToken(r.Context(), BearerToken(r), "", ClientIP(r))
-	if !info.Active {
-		WriteJSON(w, http.StatusUnauthorized, CodeUnauthorized, info.Reason, nil)
-		return
-	}
+func (h *Handler) handleValidateRPC(w http.ResponseWriter, r *http.Request, info *IntrospectResult) {
 	var req struct {
 		Action  string          `json:"action"`
 		Payload json.RawMessage `json:"payload"`
