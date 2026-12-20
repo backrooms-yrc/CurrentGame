@@ -105,6 +105,9 @@ if(CG_BUILD_GDEXTENSION)
         GIT_TAG godot-4.3-stable
         GIT_SHALLOW TRUE
     )
+    if(NOT GODOTCPP_TARGET)
+        set(GODOTCPP_TARGET "template_release" CACHE STRING "" FORCE)
+    endif()
     set(GODOTCPP_ENABLE_TESTING OFF CACHE BOOL "" FORCE)
     FetchContent_MakeAvailable(godot_cpp)
 
